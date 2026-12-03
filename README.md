@@ -5,6 +5,7 @@ A self-hosted companion web app for [Rock Band 3 Deluxe](https://github.com/hmxm
 - a live "now playing" dashboard (song, artist, album art, venue, band members' instruments/difficulty)
 - a real-time view of the physical Stage Kit LEDs/strobe
 - a searchable, clickable song library, synced from the console, that lets you jump straight to a song in-game
+- a play history of every song started in-game (when, how long, and who played what on which difficulty), with CSV export
 - an optional bridge that mirrors Stage Kit lighting cues to one or more [WLED](https://kno.wled.ge/) devices
 
 ## How it works
@@ -12,6 +13,8 @@ A self-hosted companion web app for [Rock Band 3 Deluxe](https://github.com/hmxm
 RB3Enhanced broadcasts game state as UDP packets (song info, score, band info, stage kit commands, etc.) per its [network protocol](https://github.com/RBEnhanced/RB3Enhanced). This server listens for that broadcast, keeps the latest state in memory, and pushes updates to connected browsers over a WebSocket.
 
 When the game reaches the Music Library's song list screen, the server also fetches the full song list from RB3Enhanced's in-game HTTP server, persists it to a local SQLite database (so it survives restarts), and serves it to the dashboard for searching. Selecting a song there sends a "jump" command back to the console.
+
+Every time a song starts (RB3Enhanced reports `STATE` in-game), the server logs a play to the database with the song and band lineup, and records when it ended once the game leaves the song or the connection drops. A play that ends before the song's length (from the song list) was quit or restarted part way, so it isn't counted; plays of songs with no known length are always kept. Browse it at `/history`, or download it all from `/history.csv`.
 
 If WLED devices are configured, incoming Stage Kit commands are translated into WLED's WARLS realtime UDP protocol and sent to each enabled device, using a per-device channel-to-LED mapping you configure on the settings page.
 

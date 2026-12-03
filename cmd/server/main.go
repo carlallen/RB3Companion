@@ -93,6 +93,9 @@ func main() {
 	songs := &rb3net.SongListWatcher{Hub: hub, DB: database}
 	go songs.Run(ctx)
 
+	plays := &rb3net.PlayLogWatcher{Hub: hub, DB: database}
+	go plays.Run(ctx)
+
 	wled := &rb3net.WLEDWatcher{Hub: hub, DB: database}
 	go wled.Run(ctx)
 

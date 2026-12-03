@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>History - RB3Companion</title>
+  <script src="/static/js/theme.js"></script>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1><img class="logo" src="/static/images/rb3_logo.png" alt="RB3"> Companion</h1>
+      <p class="subtitle">Play History</p>
+    </div>
+    <a class="back-link" href="/">&larr; Back</a>
+  </div>
+
+  <div class="card">
+    <div class="history-header">
+      <span class="muted">{{if .Total}}{{.FirstIndex}}&ndash;{{.LastIndex}} of {{.Total}} plays{{else}}No plays yet{{end}}</span>
+      {{if .Total}}<a class="button" href="/history.csv" download>Export CSV</a>{{end}}
+    </div>
+
+    {{if .Plays}}
+    <ul class="history-list">
+      {{range .Plays}}
+      <li class="history-row">
+        {{if .HasArt}}
+        <img class="album-art" src="/static/art/{{.Shortname}}_keep.png" alt="" loading="lazy">
+        {{else}}
+        <img class="album-art" src="/static/images/blank_album_art_keep.png" alt="" loading="lazy">
+        {{end}}
+        <div class="song-details">
+          <span class="song-title" title="{{.Title}}">{{.Title}}</span>
+          <span class="song-artist">{{.Artist}}</span>
+          <span class="history-meta">
+            <time class="history-time" datetime="{{.StartedAt}}">{{.StartedAtText}}</time>{{if .Duration}} &middot; {{.Duration}}{{else}} &middot; <span title="Still playing, or the end wasn't recorded">&mdash;</span>{{end}}
+          </span>
+        </div>
+        <div class="history-band">
+          {{range .Band}}
+          <div class="diff-ring history-ring" title="{{.Instrument}} - {{.Difficulty}}">
+            <img class="diff-ring-bg" src="/static/icons/rings/ring_{{.Ring}}.png" alt="">
+            <img class="diff-icon" src="/static/icons/instruments/{{.Icon}}.png" alt="{{.Instrument}} ({{.Difficulty}})">
+          </div>
+          {{end}}
+        </div>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="song-message">Songs you play will show up here.</p>
+    {{end}}
+
+    {{if or .PrevPage .NextPage}}
+    <div class="history-pager">
+      {{if .PrevPage}}<a class="button" href="/history?page={{.PrevPage}}">&larr; Newer</a>{{else}}<span></span>{{end}}
+      {{if .NextPage}}<a class="button" href="/history?page={{.NextPage}}">Older &rarr;</a>{{end}}
+    </div>
+    {{end}}
+  </div>
+
+  <script>
+    // Show play times in the viewer's own time zone, not the server's.
+    (function () {
+      'use strict';
+      var fmt;
+      try {
+        fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      } catch (e) {
+        return;
+      }
+      var els = document.querySelectorAll('time.history-time');
+      for (var i = 0; i < els.length; i++) {
+        var d = new Date(els[i].getAttribute('datetime'));
+        if (!isNaN(d)) els[i].textContent = fmt.format(d);
+      }
+    })();
+  </script>
+</body>
+</html>
