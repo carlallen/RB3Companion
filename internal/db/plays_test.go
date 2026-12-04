@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-func TestPlaysStartEndLoad(t *testing.T) {
+func TestPlaysStartFinishLoad(t *testing.T) {
 	sqlDB, err := Open(t.TempDir() + "/test.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -19,12 +19,14 @@ func TestPlaysStartEndLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := EndPlay(sqlDB, first, t0.Add(4*time.Minute)); err != nil || !kept {
-		t.Fatalf("EndPlay = %v, %v; want kept (song length unknown)", kept, err)
-	}
-	// Ending twice shouldn't move the recorded end time.
-	if _, err := EndPlay(sqlDB, first, t0.Add(10*time.Minute)); err != nil {
+	score := PlayScore{Total: 250000, Stars: 6, Members: [4]int{100000, 999, 150000, 999},
+		MemberStars: [4]int{5, 1, 6, 1}, HasMemberStars: true}
+	if err := FinishPlay(sqlDB, first, t0.Add(4*time.Minute), score); err != nil {
 		t.Fatal(err)
+	}
+	// A finished play isn't dropped.
+	if dropped, err := DropUnfinishedPlay(sqlDB, first); err != nil || dropped {
+		t.Fatalf("DropUnfinishedPlay(finished) = %v, %v; want false", dropped, err)
 	}
 	if _, err := StartPlay(sqlDB, "song2", "Song Two", "B", nil, t0.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -41,9 +43,9 @@ func TestPlaysStartEndLoad(t *testing.T) {
 	if len(plays) != 2 {
 		t.Fatalf("got %d plays, want 2", len(plays))
 	}
-	// Most recent first.
-	if plays[0].Shortname != "song2" || plays[0].EndedAt != nil || len(plays[0].Band) != 0 {
-		t.Fatalf("plays[0] = %+v", plays[0])
+	// Most recent first; still in progress.
+	if p := plays[0]; p.Shortname != "song2" || p.EndedAt != nil || p.Score != nil || p.Stars != nil || len(p.Band) != 0 {
+		t.Fatalf("plays[0] = %+v", p)
 	}
 	p := plays[1]
 	if p.Shortname != "song1" || p.Title != "Song One" || p.Artist != "A" {
@@ -52,58 +54,53 @@ func TestPlaysStartEndLoad(t *testing.T) {
 	if !p.StartedAt.Equal(t0) || p.Duration() != 4*time.Minute {
 		t.Fatalf("plays[1] times: started %v, duration %v", p.StartedAt, p.Duration())
 	}
-	if len(p.Band) != 2 || p.Band[1] != band[1] {
+	if p.Score == nil || *p.Score != 250000 || p.Stars == nil || *p.Stars != 6 {
+		t.Fatalf("plays[1] score = %v, stars = %v", p.Score, p.Stars)
+	}
+	if len(p.Band) != 2 || p.Band[0].Score == nil || *p.Band[0].Score != 100000 ||
+		p.Band[1].Slot != 2 || p.Band[1].Score == nil || *p.Band[1].Score != 150000 {
 		t.Fatalf("plays[1].Band = %+v", p.Band)
+	}
+	if p.Band[0].Stars == nil || *p.Band[0].Stars != 5 || p.Band[1].Stars == nil || *p.Band[1].Stars != 6 {
+		t.Fatalf("plays[1].Band stars = %v, %v", p.Band[0].Stars, p.Band[1].Stars)
 	}
 
 	paged, err := LoadPlays(sqlDB, 1, 1)
 	if err != nil || len(paged) != 1 || paged[0].Shortname != "song1" {
 		t.Fatalf("LoadPlays(1, 1) = %+v, %v", paged, err)
 	}
+
+	// The unfinished play is dropped, by id or in bulk.
+	if n, err := DropUnfinishedPlays(sqlDB); err != nil || n != 1 {
+		t.Fatalf("DropUnfinishedPlays = %d, %v; want 1", n, err)
+	}
+	if n, err := CountPlays(sqlDB); err != nil || n != 1 {
+		t.Fatalf("CountPlays after drop = %d, %v; want 1", n, err)
+	}
 }
 
-func TestEndPlayDropsPlaysShorterThanSong(t *testing.T) {
-	sqlDB, err := Open(t.TempDir() + "/test.sql")
+func TestMigratePlaysTableAddsScoreColumns(t *testing.T) {
+	path := t.TempDir() + "/test.sql"
+	sqlDB, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Recreate plays as it was before scores were recorded.
+	if _, err := sqlDB.Exec(`DROP TABLE plays; CREATE TABLE plays (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, shortname TEXT NOT NULL, title TEXT NOT NULL,
+		artist TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, band TEXT NOT NULL DEFAULT '[]');
+		INSERT INTO plays (shortname, title, artist, started_at, ended_at) VALUES ('old', 'Old', 'A', 0, 1000);`); err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.Close()
+
+	sqlDB, err = Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer sqlDB.Close()
-
-	length := 3 * 60 * 1000 // 3:00
-	if err := SaveSongs(sqlDB, []SongRecord{
-		{Shortname: "timed", Title: "Timed", Artist: "A", Album: "X", Origin: "rb3", Length: &length},
-		{Shortname: "untimed", Title: "Untimed", Artist: "B", Album: "Y", Origin: "rb3"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	t0 := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC)
-	cases := []struct {
-		shortname string
-		played    time.Duration
-		wantKept  bool
-	}{
-		{"timed", 2*time.Minute + 59*time.Second, false}, // quit early
-		{"timed", 3 * time.Minute, true},                 // exactly the song's length
-		{"timed", 4 * time.Minute, true},                 // with loading + results screen
-		{"untimed", 10 * time.Second, true},              // length unknown: always kept
-		{"notinlibrary", 10 * time.Second, true},         // not in the songs table
-	}
-	for _, c := range cases {
-		id, err := StartPlay(sqlDB, c.shortname, c.shortname, "", nil, t0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		kept, err := EndPlay(sqlDB, id, t0.Add(c.played))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if kept != c.wantKept {
-			t.Errorf("%s played for %v: kept = %v, want %v", c.shortname, c.played, kept, c.wantKept)
-		}
-	}
-
-	if n, err := CountPlays(sqlDB); err != nil || n != 4 {
-		t.Fatalf("CountPlays = %d, %v; want 4", n, err)
+	plays, err := LoadPlays(sqlDB, 0, 0)
+	if err != nil || len(plays) != 1 || plays[0].Score != nil || plays[0].EndedAt == nil {
+		t.Fatalf("LoadPlays after migration = %+v, %v", plays, err)
 	}
 }

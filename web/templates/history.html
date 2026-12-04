@@ -19,13 +19,12 @@
   <div class="card">
     <div class="history-header">
       <span class="muted">{{if .Total}}{{.FirstIndex}}&ndash;{{.LastIndex}} of {{.Total}} plays{{else}}No plays yet{{end}}</span>
-      {{if .Total}}<a class="button" href="/history.csv" download>Export CSV</a>{{end}}
     </div>
 
     {{if .Plays}}
     <ul class="history-list">
       {{range .Plays}}
-      <li class="history-row">
+      <li class="history-row" tabindex="0" role="button" aria-expanded="false">
         {{if .HasArt}}
         <img class="album-art" src="/static/art/{{.Shortname}}_keep.png" alt="" loading="lazy">
         {{else}}
@@ -35,16 +34,37 @@
           <span class="song-title" title="{{.Title}}">{{.Title}}</span>
           <span class="song-artist">{{.Artist}}</span>
           <span class="history-meta">
-            <time class="history-time" datetime="{{.StartedAt}}">{{.StartedAtText}}</time>{{if .Duration}} &middot; {{.Duration}}{{else}} &middot; <span title="Still playing, or the end wasn't recorded">&mdash;</span>{{end}}
+            <time class="history-time" datetime="{{.StartedAt}}">{{.StartedAtText}}</time>{{if .Duration}} &middot; {{.Duration}}{{else}} &middot; <span title="Still playing">Now playing</span>{{end}}
           </span>
         </div>
-        <div class="history-band">
-          {{range .Band}}
-          <div class="diff-ring history-ring" title="{{.Instrument}} - {{.Difficulty}}">
-            <img class="diff-ring-bg" src="/static/icons/rings/ring_{{.Ring}}.png" alt="">
-            <img class="diff-icon" src="/static/icons/instruments/{{.Icon}}.png" alt="{{.Instrument}} ({{.Difficulty}})">
-          </div>
-          {{end}}
+        <span class="history-total">
+          {{if .Score}}<span title="Band score">{{.Score}}</span>{{end}}
+          {{if .Stars}}<span class="history-stars{{if .GoldStars}} gold{{end}}" title="{{if .GoldStars}}Gold stars{{else}}{{.StarCount}} stars{{end}}">{{.Stars}}</span>{{end}}
+        </span>
+        <div class="history-panel">
+          <ul class="history-members">
+            {{range .Band}}
+            <li class="history-member">
+              <div class="diff-ring history-ring">
+                <img class="diff-ring-bg" src="/static/icons/rings/ring_{{.Ring}}.png" alt="">
+                <img class="diff-icon" src="/static/icons/instruments/{{.Icon}}.png" alt="">
+              </div>
+              <span class="history-member-part">{{.Instrument}} <span class="history-difficulty">{{.Difficulty}}</span></span>
+              <span class="history-member-score">{{.Score}}</span>
+              <span class="history-stars{{if .GoldStars}} gold{{end}}"{{if .Stars}} title="{{if .GoldStars}}Gold stars{{else}}{{.StarCount}} stars{{end}}"{{end}}>{{.Stars}}</span>
+            </li>
+            {{end}}
+            {{if or .Score .Stars}}
+            <li class="history-member history-member-band">
+              <div class="diff-ring history-ring">
+                <img class="diff-icon" src="/static/icons/instruments/band.png" alt="">
+              </div>
+              <span class="history-member-part">Band</span>
+              <span class="history-member-score">{{.Score}}</span>
+              <span class="history-stars{{if .GoldStars}} gold{{end}}"{{if .Stars}} title="{{if .GoldStars}}Gold stars{{else}}{{.StarCount}} stars{{end}}"{{end}}>{{.Stars}}</span>
+            </li>
+            {{end}}
+          </ul>
         </div>
       </li>
       {{end}}
@@ -62,6 +82,35 @@
   </div>
 
   <script>
+    // Expand a play to show each part's score and stars, like the
+    // dashboard's song list: one open at a time, the art growing first and
+    // the panel sliding open to its measured height.
+    (function () {
+      'use strict';
+      var open = null;
+      function setExpanded(li, expand) {
+        li.classList.toggle('expanded', expand);
+        li.setAttribute('aria-expanded', expand ? 'true' : 'false');
+        var panel = li.querySelector('.history-panel');
+        panel.style.maxHeight = expand ? panel.scrollHeight + 'px' : '0px';
+      }
+      function toggle(li) {
+        if (open && open !== li) setExpanded(open, false);
+        var expand = open !== li;
+        setExpanded(li, expand);
+        open = expand ? li : null;
+      }
+      var rows = document.querySelectorAll('.history-row');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].addEventListener('click', function () { toggle(this); });
+        rows[i].addEventListener('keydown', function (ev) {
+          if (ev.target !== this || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+          ev.preventDefault();
+          toggle(this);
+        });
+      }
+    })();
+
     // Show play times in the viewer's own time zone, not the server's.
     (function () {
       'use strict';

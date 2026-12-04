@@ -43,6 +43,9 @@ type scoreDTO struct {
 	Total   int32    `json:"total"`
 	Members [4]int32 `json:"members"`
 	Stars   byte     `json:"stars"`
+
+	MemberStars    [4]byte `json:"memberStars"`
+	HasMemberStars bool    `json:"hasMemberStars"`
 }
 
 type memberDTO struct {

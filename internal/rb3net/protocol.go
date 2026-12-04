@@ -99,11 +99,16 @@ func parsePacket(data []byte) (packet, bool) {
 	}, true
 }
 
-// score is RB3E_EventScore: total + per-member scores + star rating.
+// score is RB3E_EventScore: total + per-member scores + band star rating,
+// optionally followed by each member's own star rating.
 type score struct {
 	Total   int32
 	Members [4]int32
 	Stars   byte
+	// MemberStars is only sent by RB3Enhanced builds that report it
+	// (a 25-byte payload rather than 21); HasMemberStars says whether it was.
+	MemberStars    [4]byte
+	HasMemberStars bool
 }
 
 func parseScore(b []byte) (score, bool) {
@@ -117,6 +122,10 @@ func parseScore(b []byte) (score, bool) {
 		s.Members[i] = int32(binary.BigEndian.Uint32(b[off : off+4]))
 	}
 	s.Stars = b[20]
+	if len(b) >= 25 {
+		copy(s.MemberStars[:], b[21:25])
+		s.HasMemberStars = true
+	}
 	return s, true
 }
 

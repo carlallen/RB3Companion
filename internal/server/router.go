@@ -28,7 +28,6 @@ func NewRouter(hub *rb3net.Hub, database *sql.DB, staticDir, storeDir, templateD
 	mux.Handle("/config/wled-devices/channels", handleWLEDDeviceChannels(configTmpl, database))
 	mux.Handle("/config/wled-devices/colours", handleWLEDDeviceColours(database))
 	mux.Handle("/history", handleHistory(historyTmpl, database, storeArtDir))
-	mux.Handle("/history.csv", handleHistoryCSV(database))
 	mux.HandleFunc("/ws", handleWS(hub, storeArtDir, database))
 	mux.HandleFunc("/jump", handleJump(hub))
 

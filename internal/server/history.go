@@ -2,7 +2,6 @@ package server
 
 import (
 	"database/sql"
-	"encoding/csv"
 	"fmt"
 	"html/template"
 	"log"
@@ -39,7 +38,11 @@ type playView struct {
 	// own time zone; StartedAtText is the server-side fallback.
 	StartedAt     string
 	StartedAtText string
-	Duration      string // empty if the play never ended
+	Duration      string // empty while the song is still being played
+	Score         string // empty if no score was recorded
+	Stars         string // star rating as ★/☆ characters, empty if unknown
+	StarCount     int
+	GoldStars     bool
 	Band          []playMemberView
 }
 
@@ -51,6 +54,10 @@ type playMemberView struct {
 	Difficulty string
 	Icon       string
 	Ring       int
+	Score      string // empty if no score was recorded
+	Stars      string // star rating as ★/☆ characters, empty if unknown
+	StarCount  int
+	GoldStars  bool
 }
 
 var trackTypeIcons = map[rb3net.TrackType]string{
@@ -79,12 +86,51 @@ func toPlayMemberView(m db.PlayMember) playMemberView {
 	if !ok {
 		icon = "band"
 	}
-	return playMemberView{
+	v := playMemberView{
 		Instrument: track.String(),
 		Difficulty: diff.String(),
 		Icon:       icon,
 		Ring:       difficultyRings[diff],
 	}
+	if m.Score != nil {
+		v.Score = formatScore(*m.Score)
+	}
+	if m.Stars != nil {
+		v.Stars, v.StarCount, v.GoldStars = formatStars(*m.Stars)
+	}
+	return v
+}
+
+// formatScore renders a score with thousands separators, e.g. 1,234,567.
+func formatScore(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	if neg {
+		return "-" + b.String()
+	}
+	return b.String()
+}
+
+// formatStars renders RB3's star rating (0-5, or 6 for gold stars) as five
+// ★/☆ characters, and returns the number of stars and whether they're gold.
+func formatStars(n int) (text string, count int, gold bool) {
+	gold = n >= 6
+	count = n
+	if count > 5 {
+		count = 5
+	}
+	if count < 0 {
+		count = 0
+	}
+	return strings.Repeat("★", count) + strings.Repeat("☆", 5-count), count, gold
 }
 
 func toPlayView(p db.PlayRecord, artDir string) playView {
@@ -101,6 +147,12 @@ func toPlayView(p db.PlayRecord, artDir string) playView {
 	}
 	if p.EndedAt != nil {
 		v.Duration = formatPlayDuration(p.Duration())
+	}
+	if p.Score != nil {
+		v.Score = formatScore(*p.Score)
+	}
+	if p.Stars != nil {
+		v.Stars, v.StarCount, v.GoldStars = formatStars(*p.Stars)
 	}
 	for _, m := range p.Band {
 		v.Band = append(v.Band, toPlayMemberView(m))
@@ -158,45 +210,5 @@ func handleHistory(tmpl *template.Template, database *sql.DB, artDir string) htt
 		if err := tmpl.Execute(w, data); err != nil {
 			log.Printf("server: history template: %v", err)
 		}
-	}
-}
-
-// handleHistoryCSV serves the whole play history as a CSV download, oldest
-// play last (the same order as the history page). Times are UTC, RFC 3339.
-func handleHistoryCSV(database *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		plays, err := db.LoadPlays(database, 0, 0)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="rb3companion-history.csv"`)
-
-		cw := csv.NewWriter(w)
-		cw.Write([]string{"started_at", "ended_at", "duration_seconds", "shortname", "title", "artist", "band"})
-		for _, p := range plays {
-			ended, duration := "", ""
-			if p.EndedAt != nil {
-				ended = p.EndedAt.UTC().Format(time.RFC3339)
-				duration = strconv.Itoa(int(p.Duration().Round(time.Second) / time.Second))
-			}
-			members := make([]string, len(p.Band))
-			for i, m := range p.Band {
-				v := toPlayMemberView(m)
-				members[i] = v.Instrument + " (" + v.Difficulty + ")"
-			}
-			cw.Write([]string{
-				p.StartedAt.UTC().Format(time.RFC3339),
-				ended,
-				duration,
-				p.Shortname,
-				p.Title,
-				p.Artist,
-				strings.Join(members, "; "),
-			})
-		}
-		cw.Flush()
 	}
 }

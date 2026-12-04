@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -13,20 +14,44 @@ type PlayMember struct {
 	Slot       int `json:"slot"`
 	TrackType  int `json:"track"`
 	Difficulty int `json:"difficulty"`
+	// Score is the slot's final score, set when the play finishes; nil
+	// until then, and for plays logged before scores were reported.
+	Score *int `json:"score,omitempty"`
+	// Stars is the slot's own star rating (0-5, 6 for gold), nil unless
+	// RB3Enhanced reported it.
+	Stars *int `json:"stars,omitempty"`
+}
+
+// PlayScore is a finished play's final score, as reported by RB3Enhanced's
+// SCORE event.
+type PlayScore struct {
+	Total int
+	Stars int
+	// Members holds each band slot's score, indexed by slot.
+	Members [4]int
+	// MemberStars holds each band slot's star rating, indexed by slot;
+	// only meaningful when HasMemberStars is set.
+	MemberStars    [4]int
+	HasMemberStars bool
 }
 
 // PlayRecord is one entry in the play history: a single time a song was
-// started in-game.
+// played through to the end.
 type PlayRecord struct {
 	ID        int64
 	Shortname string
 	Title     string
 	Artist    string
 	StartedAt time.Time
-	// EndedAt is nil while the song is still being played, or if the server
-	// stopped before the game reported it ending.
+	// EndedAt is when the song was finished, or nil while it's still being
+	// played.
 	EndedAt *time.Time
-	Band    []PlayMember
+	// Score and Stars are the band's final score and star rating, or nil
+	// while the song is still being played (and for plays logged before
+	// scores were reported).
+	Score *int
+	Stars *int
+	Band  []PlayMember
 }
 
 // Duration returns how long the play lasted, or 0 if it hasn't ended.
@@ -45,14 +70,54 @@ CREATE TABLE IF NOT EXISTS plays (
 	artist      TEXT NOT NULL,
 	started_at  INTEGER NOT NULL,
 	ended_at    INTEGER,
-	band        TEXT NOT NULL DEFAULT '[]'
+	band        TEXT NOT NULL DEFAULT '[]',
+	score       INTEGER,
+	stars       INTEGER
 );
 CREATE INDEX IF NOT EXISTS plays_started_at ON plays (started_at);
 CREATE INDEX IF NOT EXISTS plays_shortname ON plays (shortname);
 `
 
+// playMigrationColumns are columns added to plays after it was first
+// created, as "name definition", added to existing databases by
+// migratePlaysTable.
+var playMigrationColumns = []string{
+	"score INTEGER",
+	"stars INTEGER",
+}
+
+func migratePlaysTable(sqlDB *sql.DB) error {
+	rows, err := sqlDB.Query(`SELECT name FROM pragma_table_info('plays')`)
+	if err != nil {
+		return err
+	}
+	columns := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		columns[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, colDef := range playMigrationColumns {
+		name, _, _ := strings.Cut(colDef, " ")
+		if columns[name] {
+			continue
+		}
+		if _, err := sqlDB.Exec(`ALTER TABLE plays ADD COLUMN ` + colDef); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // StartPlay records that a song started at startedAt and returns the new
-// play's ID, for passing to EndPlay once it finishes.
+// play's ID, for passing to FinishPlay or DropUnfinishedPlay later.
 func StartPlay(sqlDB *sql.DB, shortname, title, artist string, band []PlayMember, startedAt time.Time) (int64, error) {
 	if band == nil {
 		band = []PlayMember{}
@@ -71,36 +136,69 @@ func StartPlay(sqlDB *sql.DB, shortname, title, artist string, band []PlayMember
 	return res.LastInsertId()
 }
 
-// EndPlay records that the play with id ended at endedAt, and reports
-// whether it was kept in the history.
-//
-// A play that lasted less time than the song's length (from the songs
-// table) can't have been played through - it was quit or restarted part
-// way - so it's deleted instead. Plays of songs whose length isn't known
-// are always kept.
-func EndPlay(sqlDB *sql.DB, id int64, endedAt time.Time) (bool, error) {
+// FinishPlay records that the play with id was finished at endedAt with the
+// given score. Each band member's score is stored with that member's slot;
+// scores for slots with no logged member are ignored.
+func FinishPlay(sqlDB *sql.DB, id int64, endedAt time.Time, score PlayScore) error {
 	tx, err := sqlDB.Begin()
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(`UPDATE plays SET ended_at = ? WHERE id = ? AND ended_at IS NULL`, endedAt.UnixMilli(), id); err != nil {
-		return false, err
+	var bandJSON string
+	if err := tx.QueryRow(`SELECT band FROM plays WHERE id = ?`, id).Scan(&bandJSON); err != nil {
+		return err
 	}
-	res, err := tx.Exec(`
-		DELETE FROM plays
-		WHERE id = ? AND ended_at - started_at < (
-			SELECT length FROM songs WHERE songs.shortname = plays.shortname AND length IS NOT NULL
-		)`, id)
+	var band []PlayMember
+	if err := json.Unmarshal([]byte(bandJSON), &band); err != nil {
+		band = []PlayMember{}
+	}
+	for i := range band {
+		if slot := band[i].Slot; slot >= 0 && slot < len(score.Members) {
+			s := score.Members[slot]
+			band[i].Score = &s
+			if score.HasMemberStars {
+				st := score.MemberStars[slot]
+				band[i].Stars = &st
+			}
+		}
+	}
+	newBand, err := json.Marshal(band)
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(
+		`UPDATE plays SET ended_at = ?, score = ?, stars = ?, band = ? WHERE id = ?`,
+		endedAt.UnixMilli(), score.Total, score.Stars, string(newBand), id,
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DropUnfinishedPlay deletes the play with id if it was never finished (it
+// was quit, failed, restarted or skipped, or the connection dropped), and
+// reports whether it did.
+func DropUnfinishedPlay(sqlDB *sql.DB, id int64) (bool, error) {
+	res, err := sqlDB.Exec(`DELETE FROM plays WHERE id = ? AND ended_at IS NULL`, id)
 	if err != nil {
 		return false, err
 	}
-	deleted, err := res.RowsAffected()
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// DropUnfinishedPlays deletes every play that was never finished - left
+// behind if the server stopped mid-song without cleaning up - and returns
+// how many it deleted.
+func DropUnfinishedPlays(sqlDB *sql.DB) (int64, error) {
+	res, err := sqlDB.Exec(`DELETE FROM plays WHERE ended_at IS NULL`)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	return deleted == 0, tx.Commit()
+	return res.RowsAffected()
 }
 
 // LoadPlays returns up to limit plays, most recent first, skipping the
@@ -110,7 +208,7 @@ func LoadPlays(sqlDB *sql.DB, limit, offset int) ([]PlayRecord, error) {
 		limit = -1 // SQLite: no limit
 	}
 	rows, err := sqlDB.Query(`
-		SELECT id, shortname, title, artist, started_at, ended_at, band
+		SELECT id, shortname, title, artist, started_at, ended_at, score, stars, band
 		FROM plays ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
@@ -120,18 +218,27 @@ func LoadPlays(sqlDB *sql.DB, limit, offset int) ([]PlayRecord, error) {
 	var plays []PlayRecord
 	for rows.Next() {
 		var (
-			p       PlayRecord
-			started int64
-			ended   sql.NullInt64
-			band    string
+			p            PlayRecord
+			started      int64
+			ended        sql.NullInt64
+			score, stars sql.NullInt64
+			band         string
 		)
-		if err := rows.Scan(&p.ID, &p.Shortname, &p.Title, &p.Artist, &started, &ended, &band); err != nil {
+		if err := rows.Scan(&p.ID, &p.Shortname, &p.Title, &p.Artist, &started, &ended, &score, &stars, &band); err != nil {
 			return nil, err
 		}
 		p.StartedAt = time.UnixMilli(started)
 		if ended.Valid {
 			t := time.UnixMilli(ended.Int64)
 			p.EndedAt = &t
+		}
+		if score.Valid {
+			v := int(score.Int64)
+			p.Score = &v
+		}
+		if stars.Valid {
+			v := int(stars.Int64)
+			p.Stars = &v
 		}
 		if err := json.Unmarshal([]byte(band), &p.Band); err != nil {
 			p.Band = nil

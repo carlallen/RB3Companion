@@ -20,6 +20,10 @@ type Score struct {
 	Total   int32
 	Members [4]int32
 	Stars   byte
+	// MemberStars is each member's own star rating, only reported by
+	// RB3Enhanced builds that send it (HasMemberStars).
+	MemberStars    [4]byte
+	HasMemberStars bool
 }
 
 // StageKit is the 8 physical LED positions x 4 colours (Red, Green, Blue,
@@ -80,8 +84,13 @@ type GameState struct {
 	VenueName     string
 	ScreenName    string
 	Score         Score
-	Band          [4]BandMember
-	StageKit      StageKit
+	// ScoreSeq counts SCORE packets received. RB3Enhanced only sends one
+	// when a song is finished, so a change in ScoreSeq marks the end of a
+	// completed song - even for a subscriber that missed the update the
+	// packet itself caused, or a repeat of an identical score.
+	ScoreSeq int
+	Band     [4]BandMember
+	StageKit StageKit
 
 	// The song list itself is fetched from the console's own HTTP server the
 	// first time it reports the song select screen after each connection -

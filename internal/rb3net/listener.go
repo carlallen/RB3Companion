@@ -117,6 +117,7 @@ func (l *Listener) handleDatagram(data []byte, addr *net.UDPAddr) {
 		case ptScore:
 			if sc, ok := parseScore(pkt.Payload); ok {
 				s.Score = Score(sc)
+				s.ScoreSeq++
 			}
 		case ptBandInfo:
 			if bi, ok := parseBandInfo(pkt.Payload); ok {
