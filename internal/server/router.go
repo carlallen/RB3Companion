@@ -13,6 +13,7 @@ import (
 func NewRouter(hub *rb3net.Hub, database *sql.DB, staticDir, storeDir, templateDir string) http.Handler {
 	indexTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "index.html")))
 	configTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "config.html")))
+	historyTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "history.html")))
 
 	storeArtDir := filepath.Join(storeDir, "art")
 
@@ -26,6 +27,8 @@ func NewRouter(hub *rb3net.Hub, database *sql.DB, staticDir, storeDir, templateD
 	mux.Handle("/config/wled-devices/enabled", handleWLEDDeviceEnabled(database))
 	mux.Handle("/config/wled-devices/channels", handleWLEDDeviceChannels(configTmpl, database))
 	mux.Handle("/config/wled-devices/colours", handleWLEDDeviceColours(database))
+	mux.Handle("/history", handleHistory(historyTmpl, database, storeArtDir))
+	mux.Handle("/history.csv", handleHistoryCSV(database))
 	mux.HandleFunc("/ws", handleWS(hub, storeArtDir, database))
 	mux.HandleFunc("/jump", handleJump(hub))
 
