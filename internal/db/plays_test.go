@@ -104,3 +104,35 @@ func TestMigratePlaysTableAddsScoreColumns(t *testing.T) {
 		t.Fatalf("LoadPlays after migration = %+v, %v", plays, err)
 	}
 }
+
+func TestLoadPlaysSongRanks(t *testing.T) {
+	sqlDB, err := Open(t.TempDir() + "/test.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+
+	if err := SaveSongs(sqlDB, []SongRecord{{Shortname: "ranked", Title: "Ranked",
+		DifficultyBand: 4, DifficultyGuitar: 7, DifficultyDrum: 2, DifficultyProKeys: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 3, 20, 0, 0, 0, time.UTC)
+	if _, err := StartPlay(sqlDB, "ranked", "Ranked", "A", nil, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartPlay(sqlDB, "missing", "Missing", "B", nil, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	plays, err := LoadPlays(sqlDB, 0, 0)
+	if err != nil || len(plays) != 2 {
+		t.Fatalf("LoadPlays = %+v, %v", plays, err)
+	}
+	if r := plays[0].Ranks; r != (SongRanks{}) {
+		t.Fatalf("missing song ranks = %+v; want zero", r)
+	}
+	want := SongRanks{Band: 4, Guitar: 7, Drum: 2, ProKeys: 1}
+	if r := plays[1].Ranks; r != want {
+		t.Fatalf("ranked song ranks = %+v; want %+v", r, want)
+	}
+}

@@ -52,6 +52,16 @@ type PlayRecord struct {
 	Score *int
 	Stars *int
 	Band  []PlayMember
+	// Ranks are the song's chart difficulty ratings (0-7, 0 meaning not
+	// charted or unknown), looked up from the songs table when loading;
+	// all 0 if the song isn't in the library.
+	Ranks SongRanks
+}
+
+// SongRanks are a song's chart difficulty ratings from the songs table, as
+// in SongRecord's DifficultyX fields.
+type SongRanks struct {
+	Band, Guitar, Bass, Drum, Keys, Vocals, ProGuitar, ProBass, ProKeys int
 }
 
 // Duration returns how long the play lasted, or 0 if it hasn't ended.
@@ -208,8 +218,12 @@ func LoadPlays(sqlDB *sql.DB, limit, offset int) ([]PlayRecord, error) {
 		limit = -1 // SQLite: no limit
 	}
 	rows, err := sqlDB.Query(`
-		SELECT id, shortname, title, artist, started_at, ended_at, score, stars, band
-		FROM plays ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?`, limit, offset)
+		SELECT p.id, p.shortname, p.title, p.artist, p.started_at, p.ended_at, p.score, p.stars, p.band,
+			COALESCE(s.difficulty_band, 0), COALESCE(s.difficulty_guitar, 0), COALESCE(s.difficulty_bass, 0),
+			COALESCE(s.difficulty_drum, 0), COALESCE(s.difficulty_keys, 0), COALESCE(s.difficulty_vocals, 0),
+			COALESCE(s.difficulty_pro_guitar, 0), COALESCE(s.difficulty_pro_bass, 0), COALESCE(s.difficulty_pro_keys, 0)
+		FROM plays p LEFT JOIN songs s ON s.shortname = p.shortname
+		ORDER BY p.started_at DESC, p.id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +238,9 @@ func LoadPlays(sqlDB *sql.DB, limit, offset int) ([]PlayRecord, error) {
 			score, stars sql.NullInt64
 			band         string
 		)
-		if err := rows.Scan(&p.ID, &p.Shortname, &p.Title, &p.Artist, &started, &ended, &score, &stars, &band); err != nil {
+		if err := rows.Scan(&p.ID, &p.Shortname, &p.Title, &p.Artist, &started, &ended, &score, &stars, &band,
+			&p.Ranks.Band, &p.Ranks.Guitar, &p.Ranks.Bass, &p.Ranks.Drum, &p.Ranks.Keys, &p.Ranks.Vocals,
+			&p.Ranks.ProGuitar, &p.Ranks.ProBass, &p.Ranks.ProKeys); err != nil {
 			return nil, err
 		}
 		p.StartedAt = time.UnixMilli(started)

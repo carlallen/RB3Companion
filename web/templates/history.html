@@ -46,8 +46,8 @@
             {{range .Band}}
             <li class="history-member">
               <div class="diff-ring history-ring">
-                <img class="diff-ring-bg" src="/static/icons/rings/ring_{{.Ring}}.png" alt="">
-                <img class="diff-icon" src="/static/icons/instruments/{{.Icon}}.png" alt="">
+                {{if .HasRing}}<img class="diff-ring-bg" src="/static/icons/rings/ring_{{.Ring}}.png" alt="">{{end}}
+                <img class="diff-icon" src="/static/icons/instruments/{{.Icon}}.png" alt="{{.Instrument}}"{{if .Rank}} title="{{.Instrument}} - {{.Rank}}/7"{{end}}>
               </div>
               <span class="history-member-part">{{.Instrument}} <span class="history-difficulty">{{.Difficulty}}</span></span>
               <span class="history-member-score">{{.Score}}</span>
@@ -57,7 +57,8 @@
             {{if or .Score .Stars}}
             <li class="history-member history-member-band">
               <div class="diff-ring history-ring">
-                <img class="diff-icon" src="/static/icons/instruments/band.png" alt="">
+                {{if .HasBandRing}}<img class="diff-ring-bg" src="/static/icons/rings/ring_{{.BandRing}}.png" alt="">{{end}}
+                <img class="diff-icon" src="/static/icons/instruments/band.png" alt="Band"{{if .BandRank}} title="Band - {{.BandRank}}/7"{{end}}>
               </div>
               <span class="history-member-part">Band</span>
               <span class="history-member-score">{{.Score}}</span>
