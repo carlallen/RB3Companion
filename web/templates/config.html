@@ -18,23 +18,11 @@
 
   <div class="card">
     <div class="setting-row">
-      <div class="setting-label">Theme</div>
-      <p class="setting-help">Choose how the Companion looks on this device.</p>
-      <div class="theme-options" id="theme-options">
-        <button class="theme-option" data-theme-value="system">System</button>
-        <button class="theme-option" data-theme-value="light">Light</button>
-        <button class="theme-option" data-theme-value="dark">Dark</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="setting-row">
       <div class="setting-label">WLED Devices</div>
       <p class="setting-help">Add WLED controllers and choose which of their LEDs light up for each stage kit light.</p>
 
       {{if .WLEDError}}
-      <p class="setting-help wled-error">{{.WLEDError}}</p>
+      <p class="setting-help setting-error">{{.WLEDError}}</p>
       {{end}}
 
       {{if .WLEDDevices}}
@@ -134,6 +122,35 @@
     </div>
   </div>
 
-  <script src="/static/js/config.js"></script>
+  <div class="card">
+    <div class="setting-row">
+      <div class="setting-label">Settings Password</div>
+      <p class="setting-help">Needed to open this page. Changing it locks settings on every other device.</p>
+
+      {{if .PasswordError}}
+      <p class="setting-help setting-error" role="alert">{{.PasswordError}}</p>
+      {{else if .PasswordChanged}}
+      <p class="setting-help setting-success" role="status">Password changed.</p>
+      {{end}}
+
+      <form method="post" action="/config/password" class="password-form">
+        <div class="field">
+          <label for="current-password">Current password</label>
+          <input type="password" id="current-password" name="current-password" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input type="password" id="new-password" name="new-password" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="confirm-password">Confirm new password</label>
+          <input type="password" id="confirm-password" name="confirm-password" autocomplete="new-password" required>
+        </div>
+        <div class="button-row">
+          <button class="button" type="submit">Change password</button>
+        </div>
+      </form>
+    </div>
+  </div>
 </body>
 </html>

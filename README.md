@@ -67,6 +67,16 @@ The server is configured entirely through environment variables:
 
 WLED devices, and each one's Stage Kit channel → LED mapping, are managed at runtime from the `/config` page — no restart required.
 
+### Settings password
+
+The `/config` page is password-protected. The default password is `rockinpassword`; change it under "Settings Password" on that page. Only the settings are protected — the dashboard, song search, and jumping to songs stay open to anyone who can reach the server.
+
+If you forget the password, reset it to the default by removing it from the database:
+
+```sh
+sqlite3 store/rb3companion.db "DELETE FROM settings WHERE key = 'settings_password_hash'"
+```
+
 ### Album art
 
 When the song list loads, the app tries to download art for each new song from the [RB3art](https://github.com/carlallen/RB3art) album art database and saves it to `store/art`. Each song is only looked up once, and any failed downloads are retried the next time the song list loads.
@@ -88,7 +98,7 @@ The frontend (`web/templates`, `web/static`) is plain HTML/CSS/JS served directl
 cmd/server/        entrypoint: wiring, config, graceful shutdown
 internal/rb3net/   UDP listener + protocol decoding, console HTTP client, WLED bridge, shared game-state hub
 internal/server/   HTTP router, dashboard/config handlers, WebSocket endpoint
-internal/db/       SQLite persistence for the song list and WLED device config
+internal/db/       SQLite persistence for the song list, WLED device config, and settings password
 web/               HTML templates and static assets for the dashboard/config pages
 store/             runtime data: SQLite DB and custom album art (git-ignored)
 ```

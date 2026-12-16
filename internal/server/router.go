@@ -14,20 +14,30 @@ func NewRouter(hub *rb3net.Hub, database *sql.DB, staticDir, storeDir, templateD
 	indexTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "index.html")))
 	configTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "config.html")))
 	historyTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "history.html")))
+	loginTmpl := template.Must(template.ParseFiles(filepath.Join(templateDir, "login.html")))
 
 	storeArtDir := filepath.Join(storeDir, "art")
+
+	// Everything under /config needs the settings password, except the login
+	// page itself.
+	sessions := newSessionStore()
+	config := http.NewServeMux()
+	config.Handle("/config", handleConfig(configTmpl, database))
+	config.Handle("/config/wled-devices", handleAddWLEDDevice(database))
+	config.Handle("/config/wled-devices/delete", handleDeleteWLEDDevice(database))
+	config.Handle("/config/wled-devices/details", handleWLEDDeviceDetails(database))
+	config.Handle("/config/wled-devices/enabled", handleWLEDDeviceEnabled(database))
+	config.Handle("/config/wled-devices/channels", handleWLEDDeviceChannels(configTmpl, database))
+	config.Handle("/config/wled-devices/colours", handleWLEDDeviceColours(database))
+	config.Handle("/config/password", handleChangePassword(configTmpl, database, sessions))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", handleHealthz)
 	mux.Handle("/", handleIndex(indexTmpl))
-	mux.Handle("/config", handleConfig(configTmpl, database))
-	mux.Handle("/config/wled-devices", handleAddWLEDDevice(database))
-	mux.Handle("/config/wled-devices/delete", handleDeleteWLEDDevice(database))
-	mux.Handle("/config/wled-devices/details", handleWLEDDeviceDetails(database))
-	mux.Handle("/config/wled-devices/enabled", handleWLEDDeviceEnabled(database))
-	mux.Handle("/config/wled-devices/channels", handleWLEDDeviceChannels(configTmpl, database))
-	mux.Handle("/config/wled-devices/colours", handleWLEDDeviceColours(database))
 	mux.Handle("/history", handleHistory(historyTmpl, database, storeArtDir))
+	mux.Handle("/config", sessions.require(config))
+	mux.Handle("/config/", sessions.require(config))
+	mux.Handle("/config/login", handleLogin(loginTmpl, database, sessions))
 	mux.HandleFunc("/ws", handleWS(hub, storeArtDir, database))
 	mux.HandleFunc("/jump", handleJump(hub))
 
