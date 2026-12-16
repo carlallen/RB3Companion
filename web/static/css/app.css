@@ -18,6 +18,19 @@
 	--card-hover: #0001;
 }
 
+/* Auto: no explicit choice, so follow the OS. Keep in step with the light
+   theme above. */
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]) {
+		color-scheme: light;
+		--bg: #f5f5f5;
+		--fg: #111;
+		--border: #0002;
+		--border-soft: #0001;
+		--card-hover: #0001;
+	}
+}
+
 body {
 	font-family: system-ui, sans-serif;
 	max-width: 640px;
@@ -100,7 +113,7 @@ th, td { text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid var
 }
 .button:hover { background: var(--card-hover); }
 
-input[type="text"] {
+input[type="text"], input[type="password"] {
 	box-sizing: border-box;
 	padding: 0.5rem 0.75rem;
 	border-radius: 0.5rem;
@@ -112,8 +125,8 @@ input[type="text"] {
 	transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
 input[type="text"]::placeholder { color: currentColor; opacity: 0.4; }
-input[type="text"]:hover { background: var(--border-soft); }
-input[type="text"]:focus {
+input[type="text"]:hover, input[type="password"]:hover { background: var(--border-soft); }
+input[type="text"]:focus, input[type="password"]:focus {
 	outline: none;
 	background: transparent;
 	border-color: currentColor;
@@ -131,30 +144,19 @@ input[type="text"]:focus {
 }
 .back-link:hover { opacity: 1; }
 
-.theme-options {
-	display: flex;
-	gap: 0.5rem;
-	margin-top: 0.5rem;
-}
-
-.theme-option {
-	flex: 1;
-	padding: 0.6rem 0.5rem;
-	border-radius: 0.4rem;
-	border: 1px solid var(--border);
-	background: transparent;
-	color: inherit;
-	cursor: pointer;
-	font-size: 0.9rem;
-}
-.theme-option:hover { background: var(--card-hover); }
-.theme-option.selected { border-color: currentColor; font-weight: 600; }
+.theme-icon { display: none; }
+[data-theme-value="auto"] .theme-icon-auto,
+[data-theme-value="light"] .theme-icon-light,
+[data-theme-value="dark"] .theme-icon-dark { display: block; }
 
 .setting-row { margin-top: 1.25rem; }
 .setting-row:first-child { margin-top: 0; }
 .setting-label { font-weight: 600; }
 .setting-help { opacity: 0.6; font-size: 0.85rem; margin: 0.15rem 0 0; }
-.wled-error { opacity: 1; color: #ff7675; margin-top: 0.6rem; }
+.setting-error { opacity: 1; color: #ff7675; margin-top: 0.6rem; }
+.setting-success { opacity: 1; color: #2ea043; margin-top: 0.6rem; }
+.password-form { display: flex; flex-direction: column; gap: 0.6rem; max-width: 20rem; margin: 0.75rem 0 0; }
+.card > .password-form { margin-top: 0; }
 
 .field { display: flex; flex-direction: column; }
 .field label { font-weight: 600; opacity: 0.7; font-size: 0.85rem; margin-bottom: 0.3rem; }
@@ -284,7 +286,10 @@ input[type="text"]:focus {
 .song-count, .song-message { text-align: center; opacity: 0.7; font-size: 0.85rem; padding: 0.5rem 0; }
 .song-sentinel { height: 1px; margin: 0; padding: 0; }
 .song-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
-.origin-icon { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+/* The icons are drawn for a dark background, so they sit on a black circle
+   to stay visible in light mode. The padding keeps the 28px artwork's
+   corners inside the circle. */
+.origin-icon { width: 34px; height: 34px; padding: 3px; object-fit: contain; flex-shrink: 0; background: #000; border-radius: 50%; }
 .album-art {
 	width: 40px;
 	height: 40px;
