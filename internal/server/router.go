@@ -35,7 +35,6 @@ func NewRouter(hub *rb3net.Hub, database *sql.DB, staticDir, storeDir, templateD
 	mux.HandleFunc("/healthz", handleHealthz)
 	mux.Handle("/", handleIndex(indexTmpl))
 	mux.Handle("/history", handleHistory(historyTmpl, database, storeArtDir))
-	mux.Handle("/history.csv", handleHistoryCSV(database))
 	mux.Handle("/config", sessions.require(config))
 	mux.Handle("/config/", sessions.require(config))
 	mux.Handle("/config/login", handleLogin(loginTmpl, database, sessions))

@@ -2,13 +2,11 @@ package server
 
 import (
 	"database/sql"
-	"encoding/csv"
 	"fmt"
 	"html/template"
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/carlallen/RB3Companion/internal/db"
@@ -158,45 +156,5 @@ func handleHistory(tmpl *template.Template, database *sql.DB, artDir string) htt
 		if err := tmpl.Execute(w, data); err != nil {
 			log.Printf("server: history template: %v", err)
 		}
-	}
-}
-
-// handleHistoryCSV serves the whole play history as a CSV download, oldest
-// play last (the same order as the history page). Times are UTC, RFC 3339.
-func handleHistoryCSV(database *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		plays, err := db.LoadPlays(database, 0, 0)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="rb3companion-history.csv"`)
-
-		cw := csv.NewWriter(w)
-		cw.Write([]string{"started_at", "ended_at", "duration_seconds", "shortname", "title", "artist", "band"})
-		for _, p := range plays {
-			ended, duration := "", ""
-			if p.EndedAt != nil {
-				ended = p.EndedAt.UTC().Format(time.RFC3339)
-				duration = strconv.Itoa(int(p.Duration().Round(time.Second) / time.Second))
-			}
-			members := make([]string, len(p.Band))
-			for i, m := range p.Band {
-				v := toPlayMemberView(m)
-				members[i] = v.Instrument + " (" + v.Difficulty + ")"
-			}
-			cw.Write([]string{
-				p.StartedAt.UTC().Format(time.RFC3339),
-				ended,
-				duration,
-				p.Shortname,
-				p.Title,
-				p.Artist,
-				strings.Join(members, "; "),
-			})
-		}
-		cw.Flush()
 	}
 }

@@ -19,7 +19,6 @@
   <div class="card">
     <div class="history-header">
       <span class="muted">{{if .Total}}{{.FirstIndex}}&ndash;{{.LastIndex}} of {{.Total}} plays{{else}}No plays yet{{end}}</span>
-      {{if .Total}}<a class="button" href="/history.csv" download>Export CSV</a>{{end}}
     </div>
 
     {{if .Plays}}
