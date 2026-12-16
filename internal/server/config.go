@@ -19,6 +19,10 @@ type configPageData struct {
 	// device it applies to, so that device's mapping panel starts open.
 	WLEDError         string
 	WLEDErrorDeviceID int64
+	// PasswordError, when set, explains why the most recent password change
+	// was rejected. PasswordChanged confirms one that just succeeded.
+	PasswordError   string
+	PasswordChanged bool
 }
 
 // wledDeviceView is a WLEDDevice rendered for the config page: its channel
@@ -180,6 +184,7 @@ func handleConfig(tmpl *template.Template, sqlDB *sql.DB) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		data.PasswordChanged = r.URL.Query().Get("password") == "changed"
 		if err := tmpl.Execute(w, data); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}

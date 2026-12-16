@@ -62,7 +62,10 @@
 		return '/static/art/' + encodeURIComponent(song.shortname) + '_keep.png';
 	}
 
-	var lastAlbumArtShortname = null;
+	// lastAlbumArtURL is the now-playing art last set, compared by URL
+	// rather than shortname so the art still updates when the song list (and
+	// with it the song's hasArt) arrives after the song started.
+	var lastAlbumArtURL = null;
 
 	currentSongArt.addEventListener('error', function () {
 		this.onerror = null;
@@ -70,6 +73,14 @@
 	});
 
 	function applyState(state) {
+		// Load the song list first: the now-playing card below looks the
+		// current song up in it, and the first message after connecting
+		// carries both.
+		if (state.songList) {
+			renderSongList(state.songList);
+			lastSongListVersion = state.songListVersion || 0;
+		}
+
 		statusDot.classList.toggle('on', state.connected);
 		statusDot.classList.toggle('off', !state.connected);
 		statusDot.title = state.connected
@@ -94,9 +105,10 @@
 					currentSongOrigin.src = originIconURL(song.origin);
 					currentSongOrigin.title = song.source || '';
 				}
-				if (state.songShortName !== lastAlbumArtShortname) {
-					lastAlbumArtShortname = state.songShortName;
-					currentSongArt.src = albumArtURL(song);
+				var artURL = albumArtURL(song);
+				if (artURL !== lastAlbumArtURL) {
+					lastAlbumArtURL = artURL;
+					currentSongArt.src = artURL;
 				}
 			}
 		} else {
@@ -121,11 +133,6 @@
 		}
 
 		applyStagekit(state.stageKit);
-
-		if (state.songList) {
-			renderSongList(state.songList);
-			lastSongListVersion = state.songListVersion || 0;
-		}
 	}
 
 	function applyStagekit(sk) {
